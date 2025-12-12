@@ -186,7 +186,6 @@ fun ContactsScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp)
                         .padding(bottom = 16.dp)
-                        .height(48.dp)
                         .focusRequester(focusRequester)
                         .onFocusChanged { focusState ->
                             isSearchFocused = focusState.isFocused

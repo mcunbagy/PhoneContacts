@@ -97,6 +97,9 @@ import coil.request.ImageRequest
 import coil.request.SuccessResult
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import androidx.core.content.FileProvider
+import com.nexoftcase.phonecontacts.presentation.add.PhotoSelectionSheet
+import java.io.File
 
 /**
  * Profile Screen - iOS Style Modal with Drag-to-Dismiss and Save to Device
@@ -114,6 +117,8 @@ fun ProfileScreen(
     var showDeleteSheet by remember { mutableStateOf(false) }
     var isSavedToDevice by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
+
+    var showPhotoSheet by remember { mutableStateOf(false) }
 
     // Edit state
     var editFirstName by remember { mutableStateOf("") }
@@ -219,6 +224,32 @@ fun ProfileScreen(
             scope.launch {
                 dominantColor = extractDominantColor(context, it.toString())
             }
+        }
+    }
+
+    // Kamera için URI
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Kamera launcher
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        if (success && photoUri != null) {
+            editPhotoUrl = photoUri.toString()
+            scope.launch {
+                dominantColor = extractDominantColor(context, photoUri.toString())
+            }
+        }
+    }
+
+    // Kamera permission launcher
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+            photoUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            cameraLauncher.launch(photoUri)
         }
     }
 
@@ -520,7 +551,7 @@ fun ProfileScreen(
                                             .clip(CircleShape)
                                             .background(Color(0xFFE0E0E0))
                                             .clickable(enabled = isEditMode) {
-                                                imagePickerLauncher.launch("image/*")
+                                                showPhotoSheet = true
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -545,7 +576,7 @@ fun ProfileScreen(
                                 Spacer(modifier = Modifier.height(12.dp))
                                 TextButton(onClick = {
                                     isEditMode = true  // Enter edit mode first
-                                    imagePickerLauncher.launch("image/*")  // Then open photo picker
+                                    showPhotoSheet = true
                                 }) {
                                     Text("Change Photo", color = Color(0xFF4169E1), fontSize = 16.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -557,8 +588,7 @@ fun ProfileScreen(
                                         value = editFirstName,
                                         onValueChange = { editFirstName = it },
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(52.dp),
+                                            .fillMaxWidth(),
                                         singleLine = true,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = Color.White,
@@ -573,8 +603,7 @@ fun ProfileScreen(
                                         value = editLastName,
                                         onValueChange = { editLastName = it },
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(52.dp),
+                                            .fillMaxWidth(),
                                         singleLine = true,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = Color.White,
@@ -589,8 +618,7 @@ fun ProfileScreen(
                                         value = editPhoneNumber,
                                         onValueChange = { editPhoneNumber = it },
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(52.dp),
+                                            .fillMaxWidth(),
                                         singleLine = true,
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedContainerColor = Color.White,
@@ -709,6 +737,30 @@ fun ProfileScreen(
             }
         )
     }
+
+    if (showPhotoSheet) {
+        PhotoSelectionSheet(
+            onDismiss = { showPhotoSheet = false },
+            onCameraClick = {
+                showPhotoSheet = false
+                when (PackageManager.PERMISSION_GRANTED) {
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
+                        val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+                        photoUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        cameraLauncher.launch(photoUri)
+                    }
+                    else -> {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
+            },
+            onGalleryClick = {
+                imagePickerLauncher.launch("image/*")
+                showPhotoSheet = false
+            }
+        )
+    }
+
 }
 
 private fun isContactInDevice(context: Context, phoneNumber: String): Boolean {
@@ -795,8 +847,7 @@ private fun saveContactToDevice(
 private fun ViewModeField(text: String) {
     Surface(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(52.dp),
+            .fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
         color = Color.White,
         border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE0E0E0))

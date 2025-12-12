@@ -41,7 +41,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.text.TextStyle
+import androidx.core.content.FileProvider
 import com.airbnb.lottie.compose.*
+import java.io.File
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
+import android.Manifest
 
 /**
  * Add Contact Screen - Modal Style
@@ -78,6 +83,29 @@ fun AddContactSheet(
             viewModel.updatePhoto(it.toString())
         }
     }
+
+    // Kamera için URI
+    var photoUri by remember { mutableStateOf<Uri?>(null) }
+
+    // Kamera launcher
+        val cameraLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.TakePicture()
+        ) { success ->
+            if (success && photoUri != null) {
+                viewModel.updatePhoto(photoUri.toString())
+            }
+        }
+
+    // Kamera permission launcher
+        val cameraPermissionLauncher = rememberLauncherForActivityResult(
+            contract = ActivityResultContracts.RequestPermission()
+        ) { granted ->
+            if (granted) {
+                val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+                photoUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                cameraLauncher.launch(photoUri)
+            }
+        }
 
     // Show success dialog when contact is created
     LaunchedEffect(uiState.isSuccess) {
@@ -224,8 +252,7 @@ fun AddContactSheet(
                         onValueChange = { viewModel.updateFirstName(it) },
                         placeholder = { Text("First Name", color = Color.Gray) },
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp),
+                            .fillMaxWidth(),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             imeAction = ImeAction.Next
@@ -250,7 +277,6 @@ fun AddContactSheet(
                         placeholder = { Text("Last Name", color = Color.Gray) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
                             .focusRequester(lastNameFocusRequester),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -276,7 +302,6 @@ fun AddContactSheet(
                         placeholder = { Text("Phone Number", color = Color.Gray) },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
                             .focusRequester(phoneFocusRequester),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(
@@ -315,8 +340,17 @@ fun AddContactSheet(
         PhotoSelectionSheet(
             onDismiss = { showPhotoSheet = false },
             onCameraClick = {
-                // TODO: Open camera
                 showPhotoSheet = false
+                when (PackageManager.PERMISSION_GRANTED) {
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) -> {
+                        val file = File(context.cacheDir, "photo_${System.currentTimeMillis()}.jpg")
+                        photoUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                        cameraLauncher.launch(photoUri)
+                    }
+                    else -> {
+                        cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                    }
+                }
             },
             onGalleryClick = {
                 imagePickerLauncher.launch("image/*")
